@@ -395,6 +395,50 @@ dashboardRouter.delete('/api-keys/:id', async (req, res) => {
 // ════════════════════════════════════════════
 // Kill switch
 // ════════════════════════════════════════════
+// Global kill switch: org-wide emergency stop, independent of per-agent
+// status (see agent-control.ts and agent-guard.ts - checked before any
+// per-agent status, so it blocks every agent in the org instantly).
+// Static /killswitch/global routes are registered before /killswitch/:agentId.
+// Express matches in registration order, so the other way around treats
+// "global" as an agent id: the dashboard's org-wide stop looks that agent
+// up, gets 404, and never sets organizations.global_kill_active.
+dashboardRouter.post('/killswitch/global', requirePlanFeature('killswitch'), async (req, res) => {
+  try {
+    const organizationId = (req as DashboardRequest).organizationId!;
+    const reason =
+      typeof (req.body as { reason?: unknown })?.reason === 'string' && (req.body as { reason: string }).reason.trim()
+        ? (req.body as { reason: string }).reason.trim()
+        : 'Operator-initiated global kill switch from Scout dashboard';
+
+    const { organization } = await suspendAllAgentsForOrg({
+      organizationId,
+      reason,
+      triggeredBy: 'scout-dashboard',
+    });
+    res.json({ organization: publicOrganization(organization) });
+  } catch (err) {
+    if (err instanceof AgentControlError) {
+      res.status(err.status).json({ error: 'not_found', message: err.message });
+      return;
+    }
+    res.status(500).json({ error: 'internal', message: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+dashboardRouter.post('/killswitch/global/resume', requirePlanFeature('killswitch'), async (req, res) => {
+  try {
+    const organizationId = (req as DashboardRequest).organizationId!;
+    const { organization } = await resumeAllAgentsForOrg({ organizationId, triggeredBy: 'scout-dashboard' });
+    res.json({ organization: publicOrganization(organization) });
+  } catch (err) {
+    if (err instanceof AgentControlError) {
+      res.status(err.status).json({ error: 'not_found', message: err.message });
+      return;
+    }
+    res.status(500).json({ error: 'internal', message: err instanceof Error ? err.message : String(err) });
+  }
+});
+
 dashboardRouter.post('/killswitch/:agentId', requirePlanFeature('killswitch'), async (req, res) => {
   try {
     const organizationId = (req as DashboardRequest).organizationId!;
@@ -432,46 +476,6 @@ dashboardRouter.post('/agents/:id/resume', requirePlanFeature('killswitch'), asy
     const status = (err as { status?: number }).status === 404 ? 404 : 500;
     if (status === 404) {
       res.status(404).json({ error: 'not_found', message: 'Agent not found.' });
-      return;
-    }
-    res.status(500).json({ error: 'internal', message: err instanceof Error ? err.message : String(err) });
-  }
-});
-
-// Global kill switch: org-wide emergency stop, independent of per-agent
-// status (see agent-control.ts and agent-guard.ts - checked before any
-// per-agent status, so it blocks every agent in the org instantly).
-dashboardRouter.post('/killswitch/global', requirePlanFeature('killswitch'), async (req, res) => {
-  try {
-    const organizationId = (req as DashboardRequest).organizationId!;
-    const reason =
-      typeof (req.body as { reason?: unknown })?.reason === 'string' && (req.body as { reason: string }).reason.trim()
-        ? (req.body as { reason: string }).reason.trim()
-        : 'Operator-initiated global kill switch from Scout dashboard';
-
-    const { organization } = await suspendAllAgentsForOrg({
-      organizationId,
-      reason,
-      triggeredBy: 'scout-dashboard',
-    });
-    res.json({ organization: publicOrganization(organization) });
-  } catch (err) {
-    if (err instanceof AgentControlError) {
-      res.status(err.status).json({ error: 'not_found', message: err.message });
-      return;
-    }
-    res.status(500).json({ error: 'internal', message: err instanceof Error ? err.message : String(err) });
-  }
-});
-
-dashboardRouter.post('/killswitch/global/resume', requirePlanFeature('killswitch'), async (req, res) => {
-  try {
-    const organizationId = (req as DashboardRequest).organizationId!;
-    const { organization } = await resumeAllAgentsForOrg({ organizationId, triggeredBy: 'scout-dashboard' });
-    res.json({ organization: publicOrganization(organization) });
-  } catch (err) {
-    if (err instanceof AgentControlError) {
-      res.status(err.status).json({ error: 'not_found', message: err.message });
       return;
     }
     res.status(500).json({ error: 'internal', message: err instanceof Error ? err.message : String(err) });

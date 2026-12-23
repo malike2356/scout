@@ -36,9 +36,11 @@ updated once it does.
 
 ## Local run
 
+Needs Docker, pnpm, and Node.js 22.13 or later. To run the engine in Docker as well, use `docker compose up -d` and skip the `tsx` line.
+
 ```bash
 cd scout-engine
-docker compose up -d
+docker compose up -d scout-postgres scout-redis
 cp .env.example .env
 pnpm install && pnpm migrate
 ./node_modules/.bin/tsx src/server.ts   # :4444

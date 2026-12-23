@@ -1,4 +1,5 @@
 // scout-engine/src/db/migrate.ts
+import 'dotenv/config';
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { getDb, disconnect } from './index.js';
